@@ -1,0 +1,16 @@
+{
+  "name": "通用课程期末复习刷题系统",
+  "short_name": "期末刷题",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#F6F7F9",
+  "theme_color": "#2F5D8A",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

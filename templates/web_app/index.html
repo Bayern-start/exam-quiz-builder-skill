@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="期末刷题" id="metaAppTitle">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="theme-color" content="#F6F7F9" id="metaThemeColor">
+  <title>通用课程期末复习 · 刷题与自测系统</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <!-- 优先国内高速 CDN 加载 KaTeX，离线或超时自动回退内置纯前端公式渲染器 -->
+  <link rel="stylesheet" href="https://cdn.bootcdn.net/ajax/libs/KaTeX/0.16.11/katex.min.css" crossorigin="anonymous" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css';">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <!-- 可选轻量背景动效画布（默认关闭，仅在 site.config.js 启用时显示） -->
+  <canvas id="ambientCanvas" class="ambient-canvas ambient-off" aria-hidden="true"></canvas>
+
+  <!-- 顶部主导航栏 -->
+  <header class="app-header">
+    <div class="header-left">
+      <button id="btnToggleSidebar" class="icon-btn" title="展开/收起章节筛选" aria-label="章节筛选">
+        <span class="btn-ico">☰</span>
+      </button>
+      <div class="brand">
+        <span class="brand-logo" id="brandLogo" aria-hidden="true">
+          <svg viewBox="0 0 40 40" width="32" height="32" xmlns="http://www.w3.org/2000/svg">
+            <rect width="40" height="40" rx="10" fill="var(--primary)"/>
+            <rect x="10" y="8" width="20" height="24" rx="4" fill="rgba(255,255,255,0.16)" stroke="#FFFFFF" stroke-width="1.8"/>
+            <line x1="14" y1="15" x2="26" y2="15" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+            <line x1="14" y1="20" x2="24" y2="20" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" opacity="0.85"/>
+            <path d="M14 25.5 L17.2 28.2 L25 22.5" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span class="brand-title" id="brandTitle">通用课程期末复习</span>
+        <span class="header-badge hidden" id="headerBadge"></span>
+      </div>
+    </div>
+
+    <nav class="main-tabs" role="tablist" aria-label="主视图切换">
+      <button class="tab-btn active" data-view="study" role="tab" aria-selected="true">
+        <span class="tab-ico">📝</span><span class="tab-txt">刷题中心</span>
+      </button>
+      <button class="tab-btn" data-view="exam" role="tab" aria-selected="false">
+        <span class="tab-ico">⏱️</span><span class="tab-txt">模拟考场</span>
+      </button>
+      <button class="tab-btn" data-view="knowledge" role="tab" aria-selected="false">
+        <span class="tab-ico">📚</span><span class="tab-txt">知识库</span>
+      </button>
+      <button class="tab-btn" data-view="dashboard" role="tab" aria-selected="false">
+        <span class="tab-ico">📊</span><span class="tab-txt">复习看板</span>
+      </button>
+    </nav>
+
+    <div class="header-right">
+      <button id="btnAmbientToggle" class="pill-btn hidden" title="开启/关闭轻量背景动效">
+        <span id="ambientToggleIcon">✨</span><span id="ambientToggleText" class="hide-sm">轻动效</span>
+      </button>
+      <button id="btnThemeToggle" class="icon-btn" title="切换浅色/深色护眼主题" aria-label="切换主题">
+        <span id="themeIcon">🌙</span>
+      </button>
+      <button id="btnSettings" class="icon-btn" title="设置与进度备份" aria-label="设置">
+        <span>⚙️</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 移动端/竖屏遮罩层 -->
+  <div id="backdrop" class="backdrop hidden"></div>
+
+  <!-- 主应用容器 -->
+  <div class="app-shell">
+    <!-- ================= 视图一：刷题中心 ================= -->
+    <section id="view-study" class="view-panel active">
+      <div class="study-layout">
+        <!-- 左侧可折叠章节与筛选侧边栏 -->
+        <aside id="studySidebar" class="study-sidebar">
+          <div class="sidebar-header">
+            <h3>📑 筛选与章节树</h3>
+            <button id="btnCloseSidebar" class="icon-btn sm mobile-only" aria-label="关闭侧栏">✕</button>
+          </div>
+
+          <div class="sidebar-scroll">
+            <!-- 关键词搜索 -->
+            <div class="filter-block">
+              <div class="search-wrap">
+                <span class="search-ico">🔍</span>
+                <input id="studySearchInput" type="search" placeholder="搜索题干、公式、关键词、答案…" autocomplete="off">
+                <button id="btnClearSearch" class="clear-x hidden" aria-label="清空搜索">✕</button>
+              </div>
+            </div>
+
+            <!-- 模式切换 -->
+            <div class="filter-block">
+              <div class="filter-label">学习模式</div>
+              <div class="mode-group" id="modeGroup">
+                <button class="mode-btn active" data-mode="practice">✍️ 刷题</button>
+                <button class="mode-btn" data-mode="recite">👀 背题</button>
+                <button class="mode-btn" data-mode="wrong_clear">🔥 消灭错题</button>
+              </div>
+            </div>
+
+            <!-- 题型筛选（由 site.config.js 动态补全/绑定） -->
+            <div class="filter-block">
+              <div class="filter-label">题型筛选</div>
+              <div class="chip-group" id="typeChipGroup">
+                <button class="chip active" data-type="all">全部</button>
+                <button class="chip" data-type="选择题">选择</button>
+                <button class="chip" data-type="判断题">判断</button>
+                <button class="chip" data-type="填空题">填空</button>
+                <button class="chip" data-type="计算题">计算</button>
+              </div>
+            </div>
+
+            <!-- 状态筛选 -->
+            <div class="filter-block">
+              <div class="filter-label">题目状态</div>
+              <div class="chip-group" id="statusChipGroup">
+                <button class="chip active" data-status="all">全部</button>
+                <button class="chip" data-status="unseen">未做</button>
+                <button class="chip" data-status="wrong">错题本</button>
+                <button class="chip" data-status="favorite">收藏</button>
+                <button class="chip" data-status="noted">有笔记</button>
+              </div>
+            </div>
+
+            <!-- 章节/小节勾选树 -->
+            <div class="filter-block">
+              <div class="filter-label-row">
+                <span class="filter-label">章节与小节</span>
+                <div class="mini-actions">
+                  <button id="btnSelectAllCh" class="text-btn">全选</button>
+                  <button id="btnClearAllCh" class="text-btn">清空</button>
+                </div>
+              </div>
+              <div id="chapterTree" class="chapter-tree"></div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- 中央刷题区 -->
+        <main class="study-main" id="studyMainArea">
+          <!-- 顶部当前题队列状态条 -->
+          <div class="study-topbar">
+            <div class="study-status-left">
+              <span id="studyCounter" class="counter-pill">1 / 0</span>
+              <span id="studyModeBadge" class="mode-pill">✍️ 刷题模式</span>
+              <span id="streakBadge" class="streak-pill hidden">🔥 连对 0</span>
+            </div>
+            <div class="study-status-right">
+              <button id="saveStatusBadge" class="save-pill ok" type="button" title="查看本地存储状态与备份">💾 已保存</button>
+              <button id="btnShuffle" class="pill-btn sm" title="随机打乱当前筛选题目">🔀 随机</button>
+              <button id="btnOpenQNav" class="pill-btn sm" title="查看当前题单跳转">📋 题号</button>
+            </div>
+          </div>
+
+          <!-- 题目主卡片（支持左右滑动切题） -->
+          <div id="questionCardWrap" class="question-card-wrap">
+            <article id="questionCard" class="question-card"></article>
+          </div>
+        </main>
+      </div>
+
+      <!-- 底部常驻固定操作栏 -->
+      <footer id="studyBottomBar" class="bottom-action-bar">
+        <button id="btnPrevQ" class="bar-btn">
+          <span>◀</span><span>上一题</span>
+        </button>
+        <button id="btnToggleAnswer" class="bar-btn primary-soft">
+          <span>📖</span><span id="toggleAnsLabel">展开答案</span>
+        </button>
+        <button id="btnFavQ" class="bar-btn">
+          <span id="favIcon">☆</span><span>收藏</span>
+        </button>
+        <button id="btnQuickScratch" class="bar-btn accent-soft">
+          <span>✏️</span><span>草稿纸</span>
+        </button>
+        <button id="btnNextQ" class="bar-btn primary">
+          <span>下一题</span><span>▶</span>
+        </button>
+      </footer>
+    </section>
+
+    <!-- ================= 视图二：模拟考场 ================= -->
+    <section id="view-exam" class="view-panel">
+      <div id="examContainer" class="exam-container"></div>
+    </section>
+
+    <!-- ================= 视图三：知识库 ================= -->
+    <section id="view-knowledge" class="view-panel">
+      <div class="kb-layout">
+        <aside id="kbTocPanel" class="kb-toc-panel">
+          <div class="kb-doc-switch" id="kbDocSwitch">
+            <button class="kb-doc-btn active" data-doc="summary">📘 核心考点与公式</button>
+            <button class="kb-doc-btn" data-doc="sop">📗 解题 SOP 模板</button>
+          </div>
+          <div class="kb-search-box">
+            <input id="kbSearchInput" type="search" placeholder="搜索公式、知识点、关键词…">
+            <div id="kbSearchNav" class="kb-search-nav hidden">
+              <span id="kbMatchCount">0/0</span>
+              <button id="btnKbPrev" class="mini-nav-btn" aria-label="上一处">▲</button>
+              <button id="btnKbNext" class="mini-nav-btn" aria-label="下一处">▼</button>
+            </div>
+          </div>
+          <div class="filter-label" style="margin: 10px 0 6px;">📑 目录导航</div>
+          <nav id="kbTocList" class="kb-toc-list"></nav>
+        </aside>
+
+        <main class="kb-main">
+          <div class="kb-mobile-bar mobile-only" id="kbMobileBar">
+            <button id="btnKbToggleToc" class="pill-btn sm">📑 目录与搜索</button>
+            <button class="pill-btn sm kb-doc-btn-m active" data-doc="summary">核心考点</button>
+            <button class="pill-btn sm kb-doc-btn-m" data-doc="sop">解题SOP</button>
+          </div>
+          <article id="kbArticle" class="kb-article markdown-body"></article>
+        </main>
+      </div>
+    </section>
+
+    <!-- ================= 视图四：复习看板 ================= -->
+    <section id="view-dashboard" class="view-panel">
+      <div id="dashboardContainer" class="dashboard-container"></div>
+    </section>
+  </div>
+
+  <!-- ================= 右侧悬浮学科工具栏 ================= -->
+  <div id="toolDock" class="tool-dock" aria-label="学习悬浮工具栏">
+    <button class="dock-btn" data-tool="sop" title="公式与 SOP 速查">
+      <span class="dock-ico">📖</span><span class="dock-lbl">速查</span>
+    </button>
+    <button class="dock-btn" data-tool="reference" title="学科常用速查表">
+      <span class="dock-ico">📋</span><span class="dock-lbl">速查表</span>
+    </button>
+    <button class="dock-btn" data-tool="calc" title="迷你科学计算器">
+      <span class="dock-ico">🧮</span><span class="dock-lbl">计算</span>
+    </button>
+    <button class="dock-btn scratch-accent" data-tool="scratch" title="无限手写草稿纸（支持拖动、缩放与电容笔/鼠标）">
+      <span class="dock-ico">✏️</span><span class="dock-lbl">草稿</span>
+    </button>
+    <button id="btnDockCollapse" class="dock-collapse-btn mobile-only" type="button" title="收起工具栏" aria-label="收起或展开悬浮工具栏" aria-expanded="true">▾</button>
+  </div>
+
+  <!-- 工具抽屉（宽屏靠右、窄屏底部半屏） -->
+  <aside id="toolDrawer" class="tool-drawer hidden" aria-hidden="true">
+    <div class="tool-drawer-header">
+      <div class="tool-drawer-tabs" id="toolDrawerTabs">
+        <button class="tool-tab active" data-tool="sop">📖 公式&SOP</button>
+        <button class="tool-tab" data-tool="reference">📋 常用表</button>
+        <button class="tool-tab" data-tool="calc">🧮 计算器</button>
+      </div>
+      <button id="btnCloseToolDrawer" class="icon-btn sm" aria-label="关闭工具栏">✕</button>
+    </div>
+    <div id="toolDrawerBody" class="tool-drawer-body"></div>
+  </aside>
+
+  <!-- ================= 悬浮无限手写草稿纸（支持拖动、缩放与普通电容笔） ================= -->
+  <div id="scratchOverlay" class="scratch-overlay hidden" aria-hidden="true">
+    <div class="scratch-toolbar">
+      <div class="scratch-group">
+        <button class="pen-color active" data-color="#1E2923" style="--swatch:#1E2923" title="黑笔" aria-label="黑色画笔"></button>
+        <button class="pen-color" data-color="#C83E47" style="--swatch:#C83E47" title="红笔" aria-label="红色画笔"></button>
+        <button class="pen-color" data-color="#2563EB" style="--swatch:#2563EB" title="蓝笔" aria-label="蓝色画笔"></button>
+      </div>
+      <div class="scratch-divider"></div>
+      <div class="scratch-group">
+        <button class="scratch-tool-btn active" id="btnPenMode" title="画笔">✒️ 笔</button>
+        <button class="scratch-tool-btn" id="btnPenSize" title="切换笔触粗细">细</button>
+        <button class="scratch-tool-btn" id="btnEraserMode" title="橡皮擦">🧽 擦</button>
+        <button class="scratch-tool-btn" id="btnPanMode" title="拖动画布（也支持随时双指拖动）">✋ 拖动</button>
+      </div>
+      <div class="scratch-divider"></div>
+      <div class="scratch-group">
+        <button class="scratch-tool-btn" id="btnScratchUndo" title="撤销上一笔">↩️ 撤销</button>
+        <button class="scratch-tool-btn" id="btnScratchClear" title="清空画板">🗑️ 清空</button>
+        <button class="scratch-tool-btn" id="btnScratchBg" title="切换半透明/纯白背景">📄 半透明</button>
+        <button class="scratch-tool-btn" id="btnScratchSaveToNote" title="将当前草稿保存到本题手写笔记">💾 存入本题笔记</button>
+      </div>
+      <button class="scratch-close-btn" id="btnCloseScratch">完成 ✕</button>
+    </div>
+    <canvas id="scratchCanvas"></canvas>
+    <div class="scratch-pan-hint" id="scratchPanHint">无限画布：双指可随时拖动缩放，或点「✋ 拖动」单指拖移</div>
+    <div class="scratch-hud" aria-label="草稿纸画布导航">
+      <button class="scratch-hud-btn" id="btnScratchZoomOut" type="button" title="缩小画布">－</button>
+      <button class="scratch-hud-btn scratch-hud-zoom" id="btnScratchZoomReset" type="button" title="重置缩放为 100%">100%</button>
+      <button class="scratch-hud-btn" id="btnScratchZoomIn" type="button" title="放大画布">＋</button>
+      <button class="scratch-hud-btn" id="btnScratchMoreSpace" type="button" title="向下移出新空白演算空间">⬇️ 向下新空间</button>
+      <button class="scratch-hud-btn" id="btnScratchCenter" type="button" title="回到初始位置">📍 回原点</button>
+    </div>
+  </div>
+
+  <!-- ================= 题号快速跳转弹窗 ================= -->
+  <div id="qNavModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3>📋 当前筛选题单快速跳转</h3>
+        <button class="icon-btn sm modal-close" data-close="qNavModal">✕</button>
+      </div>
+      <div class="qnav-legend">
+        <span><i class="dot mastered"></i>已掌握</span>
+        <span><i class="dot wrong"></i>错题</span>
+        <span><i class="dot review"></i>需巩固</span>
+        <span><i class="dot unseen"></i>未做</span>
+      </div>
+      <div id="qNavGrid" class="qnav-grid"></div>
+    </div>
+  </div>
+
+  <!-- ================= 设置与进度备份弹窗 ================= -->
+  <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>⚙️ 设置与进度备份</h3>
+        <button class="icon-btn sm modal-close" data-close="settingsModal">✕</button>
+      </div>
+      <div class="settings-body">
+        <div class="setting-row">
+          <div>
+            <div class="setting-title">护眼主题模式</div>
+            <div class="setting-sub" id="settingThemeSub">浅色护眼 / 深色专注</div>
+          </div>
+          <button id="btnSettingTheme" class="pill-btn">切换深色</button>
+        </div>
+        <div class="setting-row hidden" id="settingAmbientRow">
+          <div>
+            <div class="setting-title" id="settingAmbientTitle">轻量背景动效</div>
+            <div class="setting-sub">低功耗柔和动效，专注刷题可随时关闭</div>
+          </div>
+          <button id="btnSettingAmbient" class="pill-btn">已开启</button>
+        </div>
+        <hr class="soft-hr">
+        <div class="setting-block">
+          <div class="setting-title">🩺 本地存储状态诊断</div>
+          <div id="storageDiagCard" class="storage-diag-card" style="margin-top:8px;">
+            正在检测浏览器存储能力…
+          </div>
+          <div class="tip-box">
+            💡 <strong>防丢记录提示</strong>：请使用系统浏览器正常模式打开固定网址（平板/手机可点分享 →「添加到主屏幕」），避免在无痕模式或临时预览窗口中长期刷题。
+          </div>
+        </div>
+        <hr class="soft-hr">
+        <div class="setting-block">
+          <div class="setting-title">💾 进度导出与导入（防数据丢失）</div>
+          <div class="setting-sub">将刷题记录、错题本、收藏、题干/解析圈画、手写笔记和模考成绩完整导出，支持 JSON 文件或一键复制进度文本备份。</div>
+          <div class="backup-actions">
+            <button id="btnExportJson" class="action-btn primary">📤 导出进度 JSON</button>
+            <label class="action-btn secondary file-btn">
+              📥 导入进度 JSON
+              <input id="inputImportJson" type="file" accept=".json,application/json" hidden>
+            </label>
+          </div>
+          <div class="backup-code-box">
+            <div class="backup-actions" style="margin-top:4px;">
+              <button id="btnCopyBackupCode" class="pill-btn" type="button">📋 一键复制进度备份</button>
+              <button id="btnToggleCodePaste" class="pill-btn" type="button">📝 粘贴备份码恢复</button>
+            </div>
+            <div id="backupCodePanel" class="hidden" style="display:flex;flex-direction:column;gap:8px;">
+              <textarea id="backupCodeArea" class="backup-code-textarea" placeholder="将之前复制的 JSON 进度备份粘贴到这里，点击下方按钮恢复…"></textarea>
+              <button id="btnRestoreBackupCode" class="action-btn primary" type="button">✅ 从粘贴内容恢复进度</button>
+            </div>
+          </div>
+        </div>
+        <hr class="soft-hr">
+        <div class="setting-row">
+          <div>
+            <div class="setting-title danger-text">重置所有刷题进度</div>
+            <div class="setting-sub">清空错题本、收藏、圈画、笔记与模考记录（不可撤销）</div>
+          </div>
+          <button id="btnResetProgress" class="pill-btn danger">🗑️ 重置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 里程碑庆祝弹窗（中性无节日硬编码） ================= -->
+  <div id="celebrateModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card celebrate-card">
+      <div class="milestone-burst" id="celebrateIcon">🎉</div>
+      <h2 id="celebrateTitle">阶段达成！</h2>
+      <p id="celebrateMsg">保持当前节奏，继续稳步推进复习！</p>
+      <div id="celebrateSub" class="celebrate-sub"></div>
+      <button id="btnCloseCelebrate" class="action-btn primary full-w">继续刷题</button>
+    </div>
+  </div>
+
+  <!-- 轻提示 Toast & 可选轻特效容器 -->
+  <div id="toastWrap" class="toast-wrap" aria-live="polite"></div>
+  <div id="sparkleLayer" class="sparkle-layer" aria-hidden="true"></div>
+
+  <!-- 全部使用相对路径，支持本地离线或静态托管直接运行 -->
+  <script src="./site.config.js"></script>
+  <script src="./questions.js"></script>
+  <script src="./knowledge.js"></script>
+  <script defer src="https://cdn.bootcdn.net/ajax/libs/KaTeX/0.16.11/katex.min.js" crossorigin="anonymous" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js';" onload="window.onKatexLoaded && window.onKatexLoaded()"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
