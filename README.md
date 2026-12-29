@@ -17,6 +17,11 @@
   - **无限可拖动缩放手写画板**（单题手写笔记、模拟考主观题作答 + 交卷缩略预览、全屏悬浮草稿纸 + 一键存入本题笔记），专为**普通电容笔**与触控防误触优化
   - **双重本地持久化**（IndexedDB 大容量主存 + localStorage 轻量秒开镜像 + 断点恢复 + 存储诊断 + JSON/文本备份码）
   - **手机 / 平板 / 电脑全端响应式**（手机双行带文字导航、竖排底栏、可折叠悬浮工具栏、零横向溢出）
+- **100% 无损省额引擎（零功能/零内容折损）**：
+  - `analyze_materials.py`：0 AI 额度先做本地资料体检（字数/题量/已有解析占比/推荐批次数），避免 AI 盲目试探读取；
+  - `apply_theme.py`：0 Token 一键套护眼主题预设、`manifest.json`、`index.html` 与 `site.config.js`，彻底省掉读取 220KB `app.js` 与 74KB `style.css` 全文的输入开销；
+  - `build_knowledge.py`：Markdown 知识库写完一键无损打包进 `knowledge.js`，砍掉 50% 重复输出 Token 且 0 转义 bug；
+  - `patch_questions.py`：自动跳过原稿已完整题目，仅把缺 4 段式解析/`tags`/`kbAnchor` 的题目按 25 题紧凑切片，补完一键合并并全量质检，杜绝反复读写整份大体积 `questions.js`。
 - **上游文档/题库质检 + 上线前自动对齐检测**：
   - `convert_docs_to_md.py` 自动提取 `.docx`/`.pdf` 内嵌插图至 `assets/` 并生成相对 Markdown 链接；
   - `extract_questions.py` 支持多选题、自动重题检测、高相似变式聚类（自动回填 `variantGroup`）及 `--audit-out` 交叉复核报告；
@@ -26,7 +31,7 @@
 
 ```text
 exam-quiz-builder/
-├── SKILL.md                        # 触发描述、强制第 0 步关卡与完整 6 步 SOP
+├── SKILL.md                        # 触发描述、强制第 0 步关卡、无损省额铁律与完整 6 步 SOP
 ├── templates/web_app/              # 干净无节日/无旧学科硬编码的前端骨架
 │   ├── index.html
 │   ├── style.css
@@ -37,8 +42,12 @@ exam-quiz-builder/
 │   ├── manifest.json
 │   └── icon.svg
 ├── scripts/
+│   ├── analyze_materials.py        # 0 额度本地资料体检与分批规划
 │   ├── convert_docs_to_md.py       # .doc/.docx/.pdf/图片清单 -> UTF-8 Markdown（含自动提取内嵌插图）
+│   ├── build_knowledge.py          # Markdown 无损打包 knowledge.js（消除双倍输出 Token）
 │   ├── extract_questions.py        # Markdown -> questions.js 提取、变式聚类与 --audit-out 交叉复核
+│   ├── patch_questions.py          # 题库无损差量切片导出与紧凑补丁合并质检
+│   ├── apply_theme.py              # 0 Token 一键套主题预设与基础站点配置
 │   ├── verify_parity.py            # 功能对齐（F01–F31）与四视口 E2E 回归自动检测脚本
 │   ├── generate_qr.py              # 零依赖终端 ASCII + 高清 PNG 二维码生成
 │   └── bundle_single_file.py       # 打包 zip / 单文件离线 HTML

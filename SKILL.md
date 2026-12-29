@@ -15,14 +15,24 @@ description: 从任意科目的复习文档（.doc/.docx/.pdf/图片/Markdown）
 2. **彻底去旧主题与去旧学科残留**：模板默认采用纯净中性护眼配色与通用配置，**严禁**出现未受邀的节日元素（如圣诞/飘雪/彩灯/礼盒）或无关学科的旧题库、旧公式、旧存储前缀。
 3. **同域名存储必须隔离**：每次建站必须在 `site.config.js` 中设置**随科目唯一的 `storagePrefix`**（例如 `linear_algebra_2026_v1`、`anatomy_final_v1`），防止同一域名（如 `*.github.io`）下多科目的 `localStorage` 与 `IndexedDB` 数据串台。
 4. **必须通过 `verify_parity.py` 闭环**：建站完成后必须运行 `scripts/verify_parity.py`，只要存在任何 `[FAIL]`，必须先修复并重跑直至全部核心项通过，方可交付上线。
+5. **100% 无损省额铁律（零质量折损 · 仅砍冗余 Token）**：
+   - **绝不因省额而缩水网站功能或内容质量**（仍保证 F01–F31 全功能、100% 4 段式结构化解析、完整双知识库与全量验算）；
+   - **严禁读取大模板全文**：禁止 `view_file` 读取 `templates/web_app/app.js`（220KB+）或 `style.css`（74KB+）全文，复制模板后直接用 `scripts/apply_theme.py` 一键套配色与基础配置（仅当 `verify_parity.py` 报具体行号错误时才局部查看报错附近 50 行）；
+   - **知识库只写一遍**：写完 Markdown 后直接用 `scripts/build_knowledge.py` 打包为 `web_app/knowledge.js`，严禁把几万字正文再重复输出一遍到 JS 字符串中；
+   - **题库差量补齐**：严禁整文件读取/重写 `questions.js`，必须使用 `scripts/patch_questions.py export` 导出仅缺项的紧凑批次 JSON（已达满配标准的题目自动跳过 0 消耗），逐批输出紧凑补丁后再 `merge` 回库；
+   - **先体检后动手**：先跑纯本地 `scripts/analyze_materials.py` 一次摸清文件分布、字数、题量与已有解析占比，拒绝反复盲目试探读取。
 
 ---
 
 ## 完整 6+1 步标准作业流程（SOP）
 
-### 第 0 步：交互询问风格与学科配置（强制阻塞关卡 · 不可跳过）
+### 第 0 步：本地资料体检 + 交互询问风格与学科配置（强制阻塞关卡 · 不可跳过）
 
-收到建站请求后，**先暂停写网页/改样式**，向用户一次性清晰确认以下 2 组配置（可附带 `references/theme_presets.md` 中的预设供快速挑选）：
+收到建站请求后，**先暂停写网页/改样式**，可并行先运行纯本地体检脚本（0 AI 额度）扫描原始资料目录：
+```bash
+python3 scripts/analyze_materials.py <原始资料目录或文件>
+```
+随后向用户汇报扫描到的资料清单，并一次性清晰确认以下 2 组配置（可附带 `references/theme_presets.md` 中的预设供快速挑选）：
 
 1. **视觉风格与氛围（必问）**
    - 想要哪种视觉风格/配色？给出以下预设方向供选（也可自由描述或指定任意节日主题）：
@@ -45,7 +55,7 @@ description: 从任意科目的复习文档（.doc/.docx/.pdf/图片/Markdown）
    - **右侧悬浮工具栏启用组件**：公式 & SOP 速查 / 学科常用速查表 / 迷你科学计算器（及学科专属快捷按键）/ 无限手写草稿纸
    - **模拟考场题型与组卷比例**（默认提供「标准全真卷」+「考前速测卷」，可按该科目真实试卷分值调整）
 
-> **阻塞条件**：未拿到用户的风格与学科确认前，**禁止**实例化 `web_app` 或改动样式；可以并行先扫描工作区里有哪些待转换的原始资料文件，并在提问时一并列出供用户确认。
+> **阻塞条件**：未拿到用户的风格与学科确认前，**禁止**实例化 `web_app` 或改动样式。
 
 ---
 
@@ -56,6 +66,7 @@ description: 从任意科目的复习文档（.doc/.docx/.pdf/图片/Markdown）
 - 运行通用转换脚本（自动提取 `.docx`/`.pdf` 内嵌图片至 `extracted_md/assets/` 并生成相对 Markdown 链接）：
   ```bash
   python3 scripts/convert_docs_to_md.py <输入目录或文件> --out extracted_md
+  python3 scripts/analyze_materials.py extracted_md
   ```
 - **格式兼容策略**：
   - `.docx`：纯标准库 XML + OMML 公式解析（兼容自动编号、表格、`<sub>/<sup>`、Symbol/Webdings 符号，以及 `word/media/*` 题干插图自动提取）。
@@ -65,9 +76,9 @@ description: 从任意科目的复习文档（.doc/.docx/.pdf/图片/Markdown）
 
 ---
 
-### 第 2 步：分学科生成高密度知识库（`knowledge.js`）
+### 第 2 步：分学科生成高密度知识库并无损打包（`knowledge.js`）
 
-通读 `extracted_md/` 全部资料，按第 0 步确认的**学科类型**生成两份（或用户指定的）高密度复习文档并注入 `web_app/knowledge.js`（字段规范见 `references/data_schema.md`）：
+通读 `extracted_md/` 全部资料，按第 0 步确认的**学科类型**生成两份（或用户指定的）高密度复习文档（只写一遍 `.md`，随后用脚本无损打包，杜绝双倍输出 Token）：
 
 1. **多源考情频次分析（当同时有考纲 / 历年卷 / 作业 / 习题时必做）**：在文档顶部增加 **「考情频次热力图 / S-A-B 权重表」**，统计每个考点在作业与真题中的出现频次，并把权重同步写入 `site.config.js` 的 `chapterWeights`。
 2. **`01_核心考点与高频总结.md`**（重点关键术语与公式用 `**加粗**`、`行内代码` 或 `$公式$` 标注，天然兼容前端 **👁️ 挖空背诵模式**）：
@@ -77,45 +88,57 @@ description: 从任意科目的复习文档（.doc/.docx/.pdf/图片/Markdown）
 3. **`02_大题解题SOP模板.md`**（文科类可改为《主观大题采分点与答题模板》）：
    - 将大题分类，每类严格按 **「题干识别关键词 → 傻瓜式解题/踩点步骤 → 1 道原题保姆级拆解」** 编写；
    - 涉及数值计算的例题**必须用 Python 脚本逐一验算**，杜绝原稿印错数字。
-4. 同步整理：
-   - `sopCards`：供刷题页自动匹配推荐与右侧抽屉速查；
-   - `referenceGroups`：按学科整理的速查表（常数、换算、公式速记、时间轴、缩写对照等，数值支持一键填入计算器）。
+4. **一键无损打包为 `web_app/knowledge.js`**（配合整理好的 `sop_cards.json` / `ref_groups.json`，或自动从 SOP 标题抽取）：
+   ```bash
+   python3 scripts/build_knowledge.py \
+     --doc summary=01_核心考点与高频总结.md \
+     --doc sop=02_大题解题SOP模板.md \
+     --sop-cards sop_cards.json --ref-groups ref_groups.json \
+     --out web_app/knowledge.js
+   ```
 
 ---
 
-### 第 3 步：全量提取题库、变式聚类与 4 段式结构化解析（`questions.js`）
+### 第 3 步：全量提取题库、差量补全 4 段式解析与交叉验算（`questions.js`）
 
-使用 `scripts/extract_questions.py` 作为提取与质检骨架（支持单选/多选/判断/填空/计算/简答/论述、自动去重与相似变式聚类 `variantGroup`、输出交叉复核报告）：
-
-```bash
-python3 scripts/extract_questions.py extracted_md --out web_app/questions.js --audit-out question_audit_report.md
-```
-
-- **必填 8 字段 + 3 项学习增强字段**（详见 `references/data_schema.md`）：
-  - 必填：`id`、`chapter`、`section`、`type`、`question`、`options`、`answer`、`explanation`；
-  - 强烈推荐补齐：`tags`（1~3 个精准考点标签）、`kbAnchor`（`{ docId, heading }`，用于刷题页一键跳知识库原文）、`variantGroup`（由脚本自动聚类或人工归类，用于一键 **「🔁 练同类变式」**）。
-- **4 段式结构化解析规范（100% 覆盖）**：
-  - 每道题的 `explanation` 统一按以下结构组织（纯中文+闭合 `<sub>/<sup>`/LaTeX，**禁止裸 `**` 符号**）：
-    1. `【考查考点】` 一句话点明所属知识点
-    2. `【题眼突破】` 抓住题干最关键的触发条件/关键词
-    3. `【核心推导】` 清晰列式或分点推理，得出结论
-    4. `【干扰项排雷】`（选择题/多选题/判断题必写）逐项说明错项错在哪，防止换皮再错
-- **答案交叉核验门禁**：
-  - 查看 `question_audit_report.md`，核对所有重题告警、单选/多选选项匹配异常及疑似笔误（如 `×0^-n`）；
-  - 所有计算题与核心概念题做独立推导/Python 验算，若发现原卷答案勘误，在解析中明确标注「已验算勘误」。
-- **终端题量核对**：按章 × 题型打印统计表，确认 **0 漏题、0 重复 ID、0 空答案、0 残缺选项**。
+1. **本地全量提取 + 变式聚类 + 交叉复核（0 AI 额度）**：
+   ```bash
+   python3 scripts/extract_questions.py extracted_md --out web_app/questions.js --audit-out question_audit_report.md
+   ```
+2. **无损差量切片补全 100% 4 段式解析、`tags` 与 `kbAnchor`**（绝不反复读写整本 `questions.js`；原稿已达满配标准的题目自动跳过 0 消耗）：
+   ```bash
+   python3 scripts/patch_questions.py export web_app/questions.js --out-dir scratch/q_batches --batch-size 25
+   ```
+   - 逐批读取 `scratch/q_batches/batch_*.json`，仅为该批缺项输出紧凑补丁 JSON（如 `scratch/q_patches/patch_01.json`），字段规范见 `references/data_schema.md`；
+   - 每道题的 `explanation` 严格达到 **4 段式结构**（纯中文+闭合 `<sub>/<sup>`/LaTeX，**禁止裸 `**` 符号**）：
+     1. `【考查考点】` 一句话点明所属知识点
+     2. `【题眼突破】` 抓住题干最关键的触发条件/关键词
+     3. `【核心推导】` 清晰列式或分点推理，得出结论
+     4. `【干扰项排雷】`（选择题/多选题/判断题必写）逐项说明错项错在哪，防止换皮再错
+   - 全部批次写完后一键无损合并并全量质检：
+     ```bash
+     python3 scripts/patch_questions.py merge web_app/questions.js scratch/q_patches --audit-out question_audit_report.md
+     ```
+3. **答案交叉核验与题量门禁**：
+   - 查看 `question_audit_report.md`，核对所有重题告警、单选/多选选项匹配异常及疑似笔误（如 `×0^-n`）；
+   - 所有计算题与核心概念题做独立推导/Python 验算，若发现原卷答案勘误，在解析中明确标注「已验算勘误」；
+   - 确认终端统计表 **0 漏题、0 重复 ID、0 空答案、0 残缺选项、100% 4 段式解析覆盖**。
 
 ---
 
-### 第 4 步：实例化模板并应用用户选定风格（`web_app/`）
+### 第 4 步：零 Token 实例化模板并应用用户选定风格（`web_app/`）
 
-1. 复制 `templates/web_app/` 全部文件到目标站点目录（保留全相对路径结构：`index.html`、`style.css`、`app.js`、`site.config.js`、`questions.js`、`knowledge.js`、`manifest.json`、`icon.svg`；若第 1 步提取了插图，同步复制 `extracted_md/assets/` 至 `web_app/assets/`）。
-2. 修改 `site.config.js`：
-   - 填写 `subject`（课程名、简称、标题、搜索占位提示、可选徽章）；
-   - **设置全科目唯一的 `storagePrefix`**（例如 `organic_chem_2026_v1`）；
-   - 配置 `formulaMode`、`questionTypes`（按需包含 `"多选题"`）、`subjectiveTypes`、`chapterOrder`、`chapterWeights`、`examPresets`、`knowledgeDocs`、`errorReasons`、`spacedRepetitionMin`、`tools` 与 `effects`。
-3. 按用户在第 0 步选定的风格，参照 `references/theme_presets.md` 更新 `style.css` 的浅/深双模式 CSS 变量、`manifest.json`（名称与主题色）及 `icon.svg`（简洁贴合学科的图标）。
-4. 替换 `questions.js` 与 `knowledge.js` 为第 2、3 步生成的真实科目数据。
+1. 直接整包复制 `templates/web_app/` 到目标目录（**严禁读取 `app.js` 与 `style.css` 全文**；若第 1 步提取了插图，同步复制 `extracted_md/assets/` 至 `web_app/assets/`）。
+2. 使用 `scripts/apply_theme.py` 一键套用用户在第 0 步选定的护眼预设、`storagePrefix`、科目名称、`manifest.json` 与 `index.html` 元信息（0 Token 改皮肤）：
+   ```bash
+   python3 scripts/apply_theme.py web_app \
+     --preset <warm-paper|academic-slate|midnight-focus|soft-morandi> \
+     --subject "<课程全称>" --short-title "<主屏幕简称>" \
+     --storage-prefix "<本科目唯一前缀>" --formula-mode <katex|html>
+   ```
+   > 若用户选择自定义/节日风格，才局部编辑 `style.css` 顶部前 85 行变量块。
+3. 仅按需微调 `site.config.js` 中的 `questionTypes`、`chapterWeights`、`examPresets`、`errorReasons`、`tools` 与 `icon.svg`。
+4. 确认第 2、3 步生成的 `knowledge.js` 与 `questions.js` 已就位于 `web_app/`。
 5. 如需单文件离线版或打包上传，可运行 `python3 scripts/bundle_single_file.py <web_app_dir>`。
 
 ---
@@ -154,5 +177,14 @@ python3 scripts/verify_parity.py <web_app_dir> --strict-prefix --report <web_app
 ## 内置资源索引
 
 - 前端干净模板：`templates/web_app/`（`index.html`、`style.css`、`app.js`、`site.config.js`、`questions.js`、`knowledge.js`、`manifest.json`、`icon.svg`）
-- 自动化脚本：`scripts/convert_docs_to_md.py`、`scripts/extract_questions.py`、`scripts/verify_parity.py`、`scripts/generate_qr.py`、`scripts/bundle_single_file.py`
+- 自动化与无损省额脚本：
+  - `scripts/analyze_materials.py`（0 额度本地资料体检与分批规划）
+  - `scripts/convert_docs_to_md.py`（多格式转 Markdown + `.docx`/`.pdf` 内嵌插图提取）
+  - `scripts/build_knowledge.py`（Markdown 无损打包 `knowledge.js`，消除双倍输出）
+  - `scripts/extract_questions.py`（题库提取 + 变式聚类 + `--audit-out` 交叉复核）
+  - `scripts/patch_questions.py`（无损差量切片与补丁合并，避免反复读写整份 `questions.js`）
+  - `scripts/apply_theme.py`（0 Token 一键套护眼主题、manifest 与基础配置）
+  - `scripts/verify_parity.py`（F01–F31 功能对齐 + 4 视口 E2E 回归自动检测）
+  - `scripts/generate_qr.py`（终端 ASCII + 高清 PNG 二维码）
+  - `scripts/bundle_single_file.py`（打包 zip / 单文件离线 HTML）
 - 参考规范：`references/feature_baseline.md`、`references/data_schema.md`、`references/theme_presets.md`、`references/deploy_guide.md`
