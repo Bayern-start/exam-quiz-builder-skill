@@ -184,6 +184,26 @@ def check_static_baseline(web_dir: Path, results: list[CheckResult]) -> None:
     add("F27", "左右滑动切题隔离与键盘快捷键", gesture_ok,
         "滑动切题隔离逻辑与 ArrowLeft/ArrowRight 快捷键完整", "缺少滑动切题或键盘快捷键绑定")
 
+    # F28: 多选题支持 + 考点标签 + 题库↔知识库锚点跳转 + 同类变式专练
+    f28_ok = all(k in combined_js for k in ("isMultiChoiceType", "btnJumpKbAnchor", "btnPracticeVariants", "findVariantIds", "jumpToKnowledgeAnchor"))
+    add("F28", "多选题、考点锚点联动与同类变式专练", f28_ok,
+        "多选题判分、考点标签检索、知识库双向锚点跳转与同类变式专练均完整", "缺少多选题或锚点/变式联动钩子")
+
+    # F29: 轻量间隔重复复习队列 + 错因归类与看板错因诊断
+    f29_ok = all(k in combined_js for k in ("chipStatusDue", "isQuestionDueForReview", "data-err-reason", "data-jump-reason")) and "errorReasons" in cfg
+    add("F29", "间隔重复待复习队列与错因归类诊断", f29_ok,
+        "⏰ 待复习队列、错因一键归类胶囊与看板错因分布诊断均完整", "缺少待复习队列或错因诊断钩子")
+
+    # F30: 知识库挖空背诵模式（Active Recall）
+    f30_ok = all(k in combined_js for k in ("btnKbClozeToggle", "btnKbClozeRevealAll", "kbClozeBanner", "applyKbClozeUI")) and "cloze-mode" in css
+    add("F30", "知识库挖空背诵模式（Active Recall）", f30_ok,
+        "知识库挖空遮盖、点击揭晓与全部显示切换均完整", "缺少知识库挖空背诵模式钩子或样式")
+
+    # F31: 个人考前急救册一键导出（打印 / PDF）
+    f31_ok = all(k in combined_js for k in ("btnPrintCheatSheet", "exportCheatSheet", "renderOverlayStrokesToDataUrl"))
+    add("F31", "个人考前急救册打印 / 存 PDF 导出", f31_ok,
+        "考前急救册汇总导出（含手写笔记与题干/解析圈画图渲染）完整", "缺少考前急救册导出功能")
+
 
 def check_purity(web_dir: Path, allow_holiday: bool, allow_chem: bool, strict_prefix: bool, results: list[CheckResult]) -> None:
     scan_files = ["index.html", "style.css", "app.js", "site.config.js", "manifest.json", "icon.svg"]
@@ -294,7 +314,9 @@ if (!Array.isArray(bank) || bank.length === 0) {
     seen.add(q.id);
     if (!String(q.question || '').trim()) errs.push(`id=${q.id}题干为空`);
     if (!String(q.answer || '').trim()) errs.push(`id=${q.id}答案为空`);
-    if (q.type === '选择题' && (!Array.isArray(q.options) || q.options.length < 2)) errs.push(`id=${q.id}选择题选项不足`);
+    if ((q.type === '选择题' || q.type === '多选题') && (!Array.isArray(q.options) || q.options.length < 2)) {
+      errs.push(`id=${q.id}${q.type}选项不足`);
+    }
     if (!String(q.explanation || '').trim()) noExp++;
     if (String(q.explanation || '').includes('**')) badBold++;
     for (const field of ['question','answer','explanation']) {
@@ -585,6 +607,8 @@ def check_runtime_playwright(web_dir: Path, results: list[CheckResult]) -> None:
             page.click("#btnSettings")
             page.wait_for_selector("#storageDiagCard .diag-row", timeout=5000)
             diag_ok = page.locator("#storageDiagCard .diag-row").count() >= 3
+            page.click('#settingsModal .modal-close')
+            page.wait_for_timeout(60)
 
             results.append(CheckResult(
                 "R02", "运行态冒烟", "核心交互主流程 E2E 实测",
@@ -593,7 +617,101 @@ def check_runtime_playwright(web_dir: Path, results: list[CheckResult]) -> None:
                 f"草稿纸滚动锁={scratch_ok}, 模考组卷交卷={exam_ok}, 深色切换={is_dark}, 存储诊断={diag_ok}",
             ))
 
-            # 3) 零报错 / 零本地 404
+            # 3) 学习增强功能实测（R04：挖空背诵、知识库双向锚点、多选题、错因归类与看板联动、待复习队列）
+            page.click('.tab-btn[data-view="study"]')
+            page.wait_for_timeout(100)
+
+            # 3a) 若存在多选题，测试多选勾选与提交判分
+            multi_chip = page.locator('#typeChipGroup .chip[data-type="多选题"]')
+            multi_ok = True
+            if multi_chip.count() > 0:
+                multi_chip.click()
+                page.wait_for_timeout(80)
+                m_opts = page.locator("#questionCard [data-multi-key]")
+                if m_opts.count() >= 2:
+                    m_opts.nth(0).click()
+                    m_opts.nth(1).click()
+                    page.click("#btnSubmitMulti")
+                    page.wait_for_timeout(100)
+                    multi_ok = page.locator("#questionCard .answer-box").count() > 0
+                page.click('#typeChipGroup .chip[data-type="all"]')
+                page.wait_for_timeout(80)
+
+            # 3b) 确认至少有 1 题触发错因胶囊（在当前题若无错因栏则通过「重做本题」选错项或主观题标错）
+            if page.locator("#questionCard [data-err-reason]").count() == 0:
+                # 切到主观题或重做当前选择题制造错题
+                if page.locator("#btnRedoQuestion").count() > 0:
+                    page.click("#btnRedoQuestion")
+                    page.wait_for_timeout(60)
+                if page.locator("#questionCard .option-btn").count() > 0:
+                    # 连续尝试选 1 项，如果碰巧选对再重做选另一项
+                    page.locator("#questionCard .option-btn").nth(0).click()
+                    page.wait_for_timeout(80)
+                    if page.locator("#questionCard [data-err-reason]").count() == 0 and page.locator("#btnRedoQuestion").count() > 0:
+                        page.click("#btnRedoQuestion")
+                        page.wait_for_timeout(60)
+                        if page.locator("#questionCard .option-btn").count() > 1:
+                            page.locator("#questionCard .option-btn").nth(1).click()
+                            page.wait_for_timeout(80)
+                elif page.locator("#questionCard [data-rate='wrong']").count() > 0:
+                    page.locator("#questionCard [data-rate='wrong']").click()
+                    page.wait_for_timeout(80)
+
+            reason_ok = False
+            if page.locator("#questionCard [data-err-reason]").count() > 0:
+                page.locator("#questionCard [data-err-reason]").first.click()
+                page.wait_for_timeout(80)
+                page.click('.tab-btn[data-view="dashboard"]')
+                page.wait_for_timeout(100)
+                if page.locator("[data-jump-reason]").count() > 0:
+                    page.locator("[data-jump-reason]").first.click()
+                    page.wait_for_timeout(100)
+                    reason_ok = page.eval_on_selector("#view-study", "el => el.classList.contains('active')")
+
+            # 3c) 题目 ↔ 知识库双向锚点跳转 & 同类变式
+            page.click('#statusChipGroup .chip[data-status="all"]')
+            page.wait_for_timeout(80)
+            if page.locator("#btnJumpKbAnchor").count() == 0:
+                page.click("#btnToggleAnswer")
+                page.wait_for_timeout(80)
+            kb_anchor_ok = True
+            if page.locator("#btnJumpKbAnchor").count() > 0:
+                page.locator("#btnJumpKbAnchor").scroll_into_view_if_needed()
+                page.click("#btnJumpKbAnchor")
+                page.wait_for_timeout(120)
+                kb_anchor_ok = page.eval_on_selector("#view-knowledge", "el => el.classList.contains('active')")
+
+            # 3d) 知识库「👁️ 挖空背诵模式」开启 -> 点击揭晓 -> 退出
+            page.click('.tab-btn[data-view="knowledge"]')
+            page.wait_for_timeout(100)
+            page.click("#btnKbClozeToggle")
+            page.wait_for_timeout(100)
+            cloze_on = page.eval_on_selector("#kbArticle", "el => el.classList.contains('cloze-mode')")
+            cloze_targets = page.locator("#kbArticle .cloze-target")
+            cloze_reveal_ok = False
+            if cloze_targets.count() > 0:
+                cloze_targets.first.click()
+                page.wait_for_timeout(60)
+                cloze_reveal_ok = cloze_targets.first.evaluate("el => el.classList.contains('cloze-revealed')")
+            page.click("#btnKbClozeToggle")
+            page.wait_for_timeout(60)
+            cloze_ok = bool(cloze_on and cloze_reveal_ok)
+
+            # 3e) 待复习队列按钮可正常切换
+            page.click('.tab-btn[data-view="study"]')
+            page.wait_for_timeout(80)
+            page.click("#chipStatusDue")
+            page.wait_for_timeout(80)
+            due_ok = page.eval_on_selector("#chipStatusDue", "el => el.classList.contains('active')")
+
+            results.append(CheckResult(
+                "R04", "运行态冒烟", "学习增强功能 E2E 实测（多选/锚点/挖空/错因/待复习）",
+                "PASS" if all([multi_ok, reason_ok, kb_anchor_ok, cloze_ok, due_ok]) else "FAIL",
+                f"多选题={multi_ok}, 错因归类与看板联动={reason_ok}, 知识库双向锚点={kb_anchor_ok}, "
+                f"知识库挖空背诵={cloze_ok}, 待复习队列={due_ok}",
+            ))
+
+            # 4) 零报错 / 零本地 404
             err_ok = not console_errors and not page_errors and not local_404s
             results.append(CheckResult(
                 "R03", "运行态冒烟", "控制台零报错与本地资源零 404",
@@ -622,7 +740,7 @@ def write_report(report_path: Path, web_dir: Path, results: list[CheckResult]) -
         f"- **检测目标**：`{web_dir}`",
         f"- **检测时间**：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
         f"- **总体结论**：{'✅ 通过（0 FAIL）' if fail_cnt == 0 else f'❌ 未通过（发现 {fail_cnt} 项 FAIL，请修复后重跑）'}",
-        f"- **汇总统计**：`PASS={pass_cnt}` | `FAIL={fail_cnt}` | `WARN={warn_cnt}` | `MANUAL=4`",
+        f"- **汇总统计**：`PASS={pass_cnt}` | `FAIL={fail_cnt}` | `WARN={warn_cnt}` | `MANUAL=5`",
         "",
         "## 一、自动化检测明细",
         "",
@@ -646,6 +764,7 @@ def write_report(report_path: Path, web_dir: Path, results: list[CheckResult]) -
         "- `[MANUAL]` **双指缩放与无限画布拖动**：在手写笔记与草稿纸中双指捏合缩放、拖动及点击「⬇️ 向下新空间」「📍 回原点」，确认无首指误点残留。",
         "- `[MANUAL]` **左右滑动切题隔离**：在题目空白处左右滑可切题，在画板/圈画/公式表格/输入框内滑动不会误触发切题。",
         "- `[MANUAL]` **PWA 添加到主屏幕与持久化**：在 iPad Safari 点分享 →「添加到主屏幕」，做 1 题并圈画后彻底划掉后台重进，确认记录与笔迹完整保留。",
+        "- `[MANUAL]` **知识库挖空背诵与急救册 PDF 打印**：在知识库开启「👁️ 挖空背诵」点按揭晓，在设置/看板点击「🖨️ 导出个人考前急救册」确认打印预览分页清晰。",
         "",
     ])
 

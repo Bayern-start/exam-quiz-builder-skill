@@ -73,10 +73,22 @@
 
 ---
 
-## 7. 真机人工复核项（自动化测试无法完全替代）
+## 7. 学习与复习增强模块（F28–F31）
+
+| 编号 | 功能项 | DOM / 代码锚点 | 验收标准 |
+| --- | --- | --- | --- |
+| F28 | 多选题支持 + 考点标签 + 题库↔知识库锚点跳转 + 同类变式专练 | `isMultiChoiceType`, `#btnSubmitMulti`, `.q-tag-chip`, `#btnJumpKbAnchor`, `#btnPracticeVariants`, `jumpToKnowledgeAnchor`, `findVariantIds` | 刷题中心与模拟考场均支持多选题勾选与全对判分；点击考点标签可一键检索；答完题点「📘 查看对应考点」直达知识库目标标题并闪烁定位；点「🔁 练同类变式」进入变式专练并可一键退出 |
+| F29 | 轻量间隔重复复习队列 + 错因一键归类与看板诊断 | `#chipStatusDue`, `isQuestionDueForReview`, `nextReviewAt`, `SITE_CONFIG.errorReasons`, `[data-err-reason]`, `[data-jump-reason]` | 错题/需巩固/已掌握按间隔自动排期并在 `⏰ 待复习` 显示到期数；答错或待巩固时展示错因标签胶囊一键归类，在复习看板统计错因分布并支持点击直达对应错因题组 |
+| F30 | 知识库「👁️ 挖空背诵模式（Active Recall）」 | `#btnKbClozeToggle`, `#btnKbClozeToggleM`, `#btnKbClozeRevealAll`, `#kbClozeBanner`, `.kb-article.cloze-mode`, `.cloze-target`, `applyKbClozeUI` | 开启后自动遮盖知识库正文中的加粗关键词、行内代码与公式；点击任一遮盖块单独揭晓/重新遮盖；支持一键全部显示/全部遮盖 |
+| F31 | 个人考前急救册一键导出（打印 / 存 PDF） | `#btnPrintCheatSheet`, `#btnDashCheatSheet`, `exportCheatSheet`, `renderOverlayStrokesToDataUrl`, `renderCompactStrokesToDataUrl` | 自动汇总错题、收藏、需巩固与有笔记题目，含文字笔记、手写笔记渲染图、题干/解析圈画缩略图及对应核心考点，生成干净打印排版页供 iPad/电脑一键存 PDF |
+
+---
+
+## 8. 真机人工复核项（自动化测试无法完全替代）
 
 每次交付时应单独提醒用户在真实 iPad / 手机上花 30 秒点检：
 1. 普通电容笔在「题干圈画 / 解析圈画 / 单题手写笔记 / 模拟考手写作答 / 全屏草稿纸」中书写是否顺滑、无误滚屏或长按选字弹窗；
 2. 双指捏合缩放与拖移画布是否顺手，单点轻触写小数点是否清晰；
 3. 题卡空白处左右滑动切题与画板内书写隔离是否自然；
-4. iPad Safari「分享 → 添加到主屏幕」后图标、名称与全屏体验是否正常，关闭重开后做题记录与笔迹是否完整保留。
+4. iPad Safari「分享 → 添加到主屏幕」后图标、名称与全屏体验是否正常，关闭重开后做题记录与笔迹是否完整保留；
+5. 知识库「👁️ 挖空背诵」点按揭晓与「🖨️ 导出考前急救册」在 Safari 打印预览/存 PDF 中的分页效果是否清晰。

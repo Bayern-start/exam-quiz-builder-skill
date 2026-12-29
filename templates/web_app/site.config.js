@@ -40,16 +40,33 @@ window.SITE_CONFIG = {
     streakMilestone: 5,
   },
 
-  // 题型配置（subjectiveTypes 中的题型启用无限手写作答板 + SOP 提示 + 三档自评）
-  questionTypes: ["选择题", "判断题", "填空题", "计算题"],
+  // 题型配置（subjectiveTypes 中的题型启用无限手写作答板 + SOP 提示 + 三档自评；多选题自动启用多选提交）
+  questionTypes: ["选择题", "多选题", "判断题", "填空题", "计算题"],
   subjectiveTypes: ["填空题", "计算题", "简答题", "论述题"],
   typeShortLabels: {
-    选择题: "选择",
+    选择题: "单选",
+    多选题: "多选",
     判断题: "判断",
     填空题: "填空",
     计算题: "计算",
     简答题: "简答",
     论述题: "论述",
+  },
+
+  // 错因归类标签（可按学科微调，例如文科可把“公式用错”改为“要点遗漏”）
+  errorReasons: [
+    { key: "concept", label: "概念记混" },
+    { key: "formula", label: "公式/方法用错" },
+    { key: "reading", label: "审题漏条件" },
+    { key: "careless", label: "计算/细节粗心" },
+  ],
+
+  // 轻量间隔重复复习节奏（单位：分钟；分别对应：刚做错 / 需巩固 / 错题首次答对 / 掌握后巩固）
+  spacedRepetitionMin: {
+    wrong: 20,
+    review: 120,
+    clearing: 720,
+    mastered: 4320,
   },
 
   // 章节排序与权重（留空则按题库出现顺序自动归集，权重默认为 10）

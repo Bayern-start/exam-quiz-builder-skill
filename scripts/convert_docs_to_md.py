@@ -25,8 +25,14 @@ from pathlib import Path
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
+A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
+R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+V_NS = "urn:schemas-microsoft-com:vml"
 W = f"{{{W_NS}}}"
 M = f"{{{M_NS}}}"
+A = f"{{{A_NS}}}"
+R = f"{{{R_NS}}}"
+V = f"{{{V_NS}}}"
 
 SYMBOL_FONT_MAP = {
     "a": "α", "b": "β", "g": "γ", "d": "δ", "e": "ε", "z": "ζ", "h": "η", "q": "θ",
@@ -39,6 +45,12 @@ SYMBOL_FONT_MAP = {
 WEBDINGS_MAP = {"y": "⊖"}
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+WEB_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp"}
+
+
+def sanitize_stem(name: str) -> str:
+    cleaned = re.sub(r"[^\w\u4e00-\u9fff-]+", "_", name).strip("_")
+    return cleaned or "doc"
 
 
 def omml_to_latex(node) -> str:
@@ -103,7 +115,42 @@ def omml_to_latex(node) -> str:
     return "".join(omml_to_latex(c) for c in node)
 
 
-def run_to_md(r_el) -> str:
+def extract_docx_image_rid(rid: str, img_ctx: dict | None, stats: dict) -> str:
+    """将 docx 内嵌图片按 rId 提取到 assets/ 并返回相对 Markdown 图片链接。"""
+    if not rid or not img_ctx:
+        return ""
+    rels = img_ctx.get("rels") or {}
+    target = rels.get(rid)
+    if not target:
+        return ""
+    zf: zipfile.ZipFile = img_ctx["zf"]
+    norm_target = target.lstrip("/")
+    if not norm_target.startswith("word/"):
+        norm_target = f"word/{norm_target}"
+    if norm_target not in img_ctx["namelist"]:
+        return ""
+    ext = Path(norm_target).suffix.lower()
+    if ext not in WEB_IMAGE_EXTS:
+        # 跳过旧版公式 WMF/EMF 矢量预览图，避免生成浏览器无法直接渲染的无效图片链接
+        return ""
+
+    exported = img_ctx["exported"]
+    if norm_target in exported:
+        return f"![插图](assets/{exported[norm_target]})"
+
+    assets_dir: Path | None = img_ctx.get("assets_dir")
+    if assets_dir is None:
+        return ""
+    assets_dir.mkdir(parents=True, exist_ok=True)
+    img_ctx["seq"] += 1
+    out_name = f"{img_ctx['stem']}_img_{img_ctx['seq']:02d}{ext}"
+    (assets_dir / out_name).write_bytes(zf.read(norm_target))
+    exported[norm_target] = out_name
+    stats["images"] = stats.get("images", 0) + 1
+    return f"![插图](assets/{out_name})"
+
+
+def run_to_md(r_el, img_ctx: dict | None = None, stats: dict | None = None) -> str:
     r_pr = r_el.find(f"{W}rPr")
     vert = ""
     font_name = ""
@@ -146,6 +193,18 @@ def run_to_md(r_el) -> str:
             buf.append("  ")
         elif child.tag == f"{W}br":
             buf.append("\n")
+        elif child.tag == f"{W}drawing" and img_ctx is not None and stats is not None:
+            for blip in child.iter(f"{A}blip"):
+                rid = blip.attrib.get(f"{R}embed") or blip.attrib.get(f"{R}link")
+                md_img = extract_docx_image_rid(rid, img_ctx, stats)
+                if md_img:
+                    buf.append(f"\n{md_img}\n")
+        elif child.tag == f"{W}pict" and img_ctx is not None and stats is not None:
+            for imd in child.iter(f"{V}imagedata"):
+                rid = imd.attrib.get(f"{R}id")
+                md_img = extract_docx_image_rid(rid, img_ctx, stats)
+                if md_img:
+                    buf.append(f"\n{md_img}\n")
 
     text = "".join(buf)
     if not text:
@@ -157,11 +216,11 @@ def run_to_md(r_el) -> str:
     return text
 
 
-def para_to_md(p_el, stats: dict) -> str:
+def para_to_md(p_el, stats: dict, img_ctx: dict | None = None) -> str:
     parts = []
     for child in p_el:
         if child.tag == f"{W}r":
-            parts.append(run_to_md(child))
+            parts.append(run_to_md(child, img_ctx, stats))
         elif child.tag == f"{M}oMath":
             expr = omml_to_latex(child).strip()
             if expr:
@@ -174,7 +233,7 @@ def para_to_md(p_el, stats: dict) -> str:
                 parts.append(f"\n$$\n{expr}\n$$\n")
         elif child.tag == f"{W}hyperlink":
             for r in child.findall(f"{W}r"):
-                parts.append(run_to_md(r))
+                parts.append(run_to_md(r, img_ctx, stats))
     line = "".join(parts).strip()
     # 合并相邻同类上下标标签
     line = re.sub(r"</sub><sub>", "", line)
@@ -182,12 +241,12 @@ def para_to_md(p_el, stats: dict) -> str:
     return line
 
 
-def table_to_md(tbl_el, stats: dict) -> str:
+def table_to_md(tbl_el, stats: dict, img_ctx: dict | None = None) -> str:
     rows = []
     for tr in tbl_el.findall(f"{W}tr"):
         cells = []
         for tc in tr.findall(f"{W}tc"):
-            cell_lines = [para_to_md(p, stats) for p in tc.findall(f"{W}p")]
+            cell_lines = [para_to_md(p, stats, img_ctx) for p in tc.findall(f"{W}p")]
             cell_txt = "<br>".join(x for x in cell_lines if x).replace("|", "\\|")
             cells.append(cell_txt)
         if cells:
@@ -206,26 +265,56 @@ def table_to_md(tbl_el, stats: dict) -> str:
     return "\n".join(out)
 
 
-def convert_docx_to_md(docx_path: Path) -> tuple[str, dict]:
-    stats = {"omml": 0, "tables": 0, "ole_objects": 0}
+def parse_docx_rels(zf: zipfile.ZipFile) -> dict[str, str]:
+    rels: dict[str, str] = {}
+    rel_path = "word/_rels/document.xml.rels"
+    if rel_path not in zf.namelist():
+        return rels
+    try:
+        root = ET.fromstring(zf.read(rel_path))
+        for rel in root:
+            if rel.tag.endswith("Relationship"):
+                rid = rel.attrib.get("Id")
+                target = rel.attrib.get("Target")
+                if rid and target:
+                    rels[rid] = target
+    except Exception:
+        pass
+    return rels
+
+
+def convert_docx_to_md(
+    docx_path: Path, assets_dir: Path | None = None, file_stem: str | None = None
+) -> tuple[str, dict]:
+    stats = {"omml": 0, "tables": 0, "ole_objects": 0, "images": 0}
     with zipfile.ZipFile(docx_path, "r") as zf:
         xml_bytes = zf.read("word/document.xml")
-        ole_files = [n for n in zf.namelist() if n.startswith("word/embeddings/")]
+        namelist = set(zf.namelist())
+        ole_files = [n for n in namelist if n.startswith("word/embeddings/")]
         stats["ole_objects"] = len(ole_files)
+        img_ctx = {
+            "zf": zf,
+            "namelist": namelist,
+            "rels": parse_docx_rels(zf),
+            "assets_dir": assets_dir,
+            "stem": sanitize_stem(file_stem or docx_path.stem),
+            "seq": 0,
+            "exported": {},
+        }
 
-    root = ET.fromstring(xml_bytes)
-    body = root.find(f"{W}body")
-    blocks = []
-    if body is not None:
-        for child in body:
-            if child.tag == f"{W}p":
-                txt = para_to_md(child, stats)
-                if txt:
-                    blocks.append(txt)
-            elif child.tag == f"{W}tbl":
-                tbl = table_to_md(child, stats)
-                if tbl:
-                    blocks.append(tbl)
+        root = ET.fromstring(xml_bytes)
+        body = root.find(f"{W}body")
+        blocks = []
+        if body is not None:
+            for child in body:
+                if child.tag == f"{W}p":
+                    txt = para_to_md(child, stats, img_ctx)
+                    if txt:
+                        blocks.append(txt)
+                elif child.tag == f"{W}tbl":
+                    tbl = table_to_md(child, stats, img_ctx)
+                    if tbl:
+                        blocks.append(tbl)
     return "\n\n".join(blocks).strip() + "\n", stats
 
 
@@ -279,15 +368,47 @@ def convert_doc_to_docx(doc_path: Path, tmp_dir: Path) -> Path:
     )
 
 
-def convert_pdf_to_md(pdf_path: Path) -> tuple[str, dict]:
-    stats = {"omml": 0, "tables": 0, "ole_objects": 0, "needs_ocr": False}
+def convert_pdf_to_md(
+    pdf_path: Path, assets_dir: Path | None = None, file_stem: str | None = None
+) -> tuple[str, dict]:
+    stats = {"omml": 0, "tables": 0, "ole_objects": 0, "images": 0, "needs_ocr": False}
     text = ""
+    safe_stem = sanitize_stem(file_stem or pdf_path.stem)
     try:
         import fitz  # type: ignore
 
         doc = fitz.open(pdf_path)
-        pages = [page.get_text("text") for page in doc]
-        text = "\n\n---\n\n".join(p.strip() for p in pages if p.strip())
+        pages = []
+        seen_xrefs: set[int] = set()
+        img_seq = 0
+        for pno, page in enumerate(doc, 1):
+            ptxt = page.get_text("text").strip()
+            img_links = []
+            if assets_dir is not None:
+                for img_info in page.get_images(full=True):
+                    xref = img_info[0]
+                    if xref in seen_xrefs:
+                        continue
+                    seen_xrefs.add(xref)
+                    try:
+                        base_img = doc.extract_image(xref)
+                        w = base_img.get("width", 0)
+                        h = base_img.get("height", 0)
+                        ext = "." + str(base_img.get("ext", "png")).lower().lstrip(".")
+                        if w < 40 or h < 40 or ext not in WEB_IMAGE_EXTS:
+                            continue
+                        assets_dir.mkdir(parents=True, exist_ok=True)
+                        img_seq += 1
+                        out_name = f"{safe_stem}_p{pno:02d}_img{img_seq:02d}{ext}"
+                        (assets_dir / out_name).write_bytes(base_img["image"])
+                        stats["images"] += 1
+                        img_links.append(f"![第{pno}页插图](assets/{out_name})")
+                    except Exception:
+                        continue
+            block = "\n\n".join(x for x in [ptxt, "\n\n".join(img_links)] if x)
+            if block:
+                pages.append(block)
+        text = "\n\n---\n\n".join(pages)
     except ImportError:
         try:
             from pypdf import PdfReader  # type: ignore
@@ -337,14 +458,16 @@ def quality_scan(md_text: str) -> list[str]:
 
 
 def main():
-    ap = argparse.ArgumentParser(description="批量将 .doc/.docx/.pdf/.txt/.md 资料转换为 UTF-8 Markdown 并做质量核查")
+    ap = argparse.ArgumentParser(description="批量将 .doc/.docx/.pdf/.txt/.md 资料转换为 UTF-8 Markdown 并提取内嵌插图")
     ap.add_argument("input_path", help="输入文件或文件夹路径")
     ap.add_argument("--out", default="extracted_md", help="输出目录（默认 extracted_md）")
+    ap.add_argument("--no-images", action="store_true", help="禁用 .docx/.pdf 内嵌图片自动提取")
     args = ap.parse_args()
 
     src = Path(args.input_path).resolve()
     out_dir = Path(args.out).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
+    assets_dir = None if args.no_images else (out_dir / "assets")
 
     files = [src] if src.is_file() else sorted(p for p in src.rglob("*") if p.is_file() and not p.name.startswith("~$"))
     tmp_dir = Path(tempfile.mkdtemp(prefix="doc2md_"))
@@ -353,6 +476,7 @@ def main():
     image_list = []
     converted = 0
     warnings = 0
+    total_images = 0
 
     try:
         for f in files:
@@ -365,19 +489,20 @@ def main():
 
             try:
                 if ext == ".docx":
-                    md_text, stats = convert_docx_to_md(f)
+                    md_text, stats = convert_docx_to_md(f, assets_dir=assets_dir, file_stem=f.stem)
                 elif ext == ".doc":
                     docx_tmp = convert_doc_to_docx(f, tmp_dir)
-                    md_text, stats = convert_docx_to_md(docx_tmp)
+                    md_text, stats = convert_docx_to_md(docx_tmp, assets_dir=assets_dir, file_stem=f.stem)
                 elif ext == ".pdf":
-                    md_text, stats = convert_pdf_to_md(f)
+                    md_text, stats = convert_pdf_to_md(f, assets_dir=assets_dir, file_stem=f.stem)
                 else:
                     md_text = f.read_text(encoding="utf-8", errors="replace")
-                    stats = {"omml": 0, "tables": 0, "ole_objects": 0}
+                    stats = {"omml": 0, "tables": 0, "ole_objects": 0, "images": 0}
 
                 out_file = out_dir / f"{f.stem}.md"
                 out_file.write_text(md_text, encoding="utf-8")
                 converted += 1
+                total_images += stats.get("images", 0)
                 issues = quality_scan(md_text)
                 if stats.get("ole_objects", 0) > 0:
                     issues.append(f"含 {stats['ole_objects']} 个嵌入 OLE 对象（如旧版公式），请复核是否已完整转为公式")
@@ -388,7 +513,7 @@ def main():
                     warnings += 1
                 print(
                     f"[{status}] {f.name} -> {out_file.name} "
-                    f"(OMML={stats.get('omml', 0)}, 表格={stats.get('tables', 0)})"
+                    f"(OMML={stats.get('omml', 0)}, 表格={stats.get('tables', 0)}, 插图={stats.get('images', 0)})"
                     + (f" | 注意：{'；'.join(issues)}" if issues else "")
                 )
             except Exception as exc:
@@ -397,8 +522,11 @@ def main():
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
+    if total_images > 0 and assets_dir:
+        print(f"\n已自动提取 {total_images} 张文档内嵌插图至：{assets_dir}（部署网站时请同步复制到 web_app/assets/）")
+
     if image_list:
-        print(f"\n发现 {len(image_list)} 张图片资料（需使用视觉模型或 OCR 转为 Markdown 放入 {out_dir}）：")
+        print(f"\n发现 {len(image_list)} 张独立图片资料（需使用视觉模型或 OCR 转为 Markdown 放入 {out_dir}）：")
         for img in image_list:
             print(f"  - {img}")
 

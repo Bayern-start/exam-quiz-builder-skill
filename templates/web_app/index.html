@@ -122,6 +122,7 @@
               <div class="chip-group" id="statusChipGroup">
                 <button class="chip active" data-status="all">全部</button>
                 <button class="chip" data-status="unseen">未做</button>
+                <button class="chip" data-status="due" id="chipStatusDue">⏰ 待复习</button>
                 <button class="chip" data-status="wrong">错题本</button>
                 <button class="chip" data-status="favorite">收藏</button>
                 <button class="chip" data-status="noted">有笔记</button>
@@ -198,6 +199,10 @@
             <button class="kb-doc-btn active" data-doc="summary">📘 核心考点与公式</button>
             <button class="kb-doc-btn" data-doc="sop">📗 解题 SOP 模板</button>
           </div>
+          <div class="kb-recall-bar">
+            <button id="btnKbClozeToggle" class="pill-btn sm" type="button" title="遮盖加粗关键词与核心公式，点击单个遮罩即可主动回忆揭晓">👁️ 挖空背诵</button>
+            <button id="btnKbClozeRevealAll" class="pill-btn sm hidden" type="button">全部揭晓</button>
+          </div>
           <div class="kb-search-box">
             <input id="kbSearchInput" type="search" placeholder="搜索公式、知识点、关键词…">
             <div id="kbSearchNav" class="kb-search-nav hidden">
@@ -215,6 +220,10 @@
             <button id="btnKbToggleToc" class="pill-btn sm">📑 目录与搜索</button>
             <button class="pill-btn sm kb-doc-btn-m active" data-doc="summary">核心考点</button>
             <button class="pill-btn sm kb-doc-btn-m" data-doc="sop">解题SOP</button>
+          </div>
+          <div id="kbClozeBanner" class="kb-cloze-banner hidden">
+            <span>👁️ <strong>挖空背诵模式已开启</strong>：点击任意深色遮罩块即可揭晓重点词或公式</span>
+            <button id="btnKbClozeBannerToggle" class="pill-btn sm" type="button">全部揭晓</button>
           </div>
           <article id="kbArticle" class="kb-article markdown-body"></article>
         </main>
@@ -362,6 +371,14 @@
               <button id="btnRestoreBackupCode" class="action-btn primary" type="button">✅ 从粘贴内容恢复进度</button>
             </div>
           </div>
+        </div>
+        <hr class="soft-hr">
+        <div class="setting-row">
+          <div>
+            <div class="setting-title">🖨️ 导出个人考前急救册（可打印 / 存 PDF）</div>
+            <div class="setting-sub">一键汇总错题、收藏、题干/解析圈画与手写笔记，考前快速翻看</div>
+          </div>
+          <button id="btnPrintCheatSheet" class="pill-btn" type="button">导出急救册</button>
         </div>
         <hr class="soft-hr">
         <div class="setting-row">
