@@ -687,7 +687,7 @@
   // ------------------------------------------------------------------------
   // 2. 安全富文本、公式与富文本渲染引擎（KaTeX + 离线纯 HTML 双重保障）
   // ------------------------------------------------------------------------
-  const SAFE_HTML_TAG_RE = /<\/?(?:sub|sup|table(?:\s+class="[^"]*")?|tr|td|th|br\s*\/?|mark(?:\s+class="[^"]*")?|span(?:\s+class="[^"]*")?|strong|em|code)>/gi;
+  const SAFE_HTML_TAG_RE = /<\/?(?:sub|sup|table(?:\s+class="[^"]*")?|tr|td|th|br\s*\/?|mark(?:\s+class="[^"]*")?|span(?:\s+class="[^"]*")?|strong|em|code|img(?:\s+(?:src="\.\/[^"]+"|alt="[^"]*"|class="[^"]*"|style="[^"]*"))+\s*\/?)>/gi;
 
   function escapeUnsafeLt(str) {
     // 保护合法白名单 HTML 标签，将裸露的 `<`（如 `Q<K`、`ΔH<0`）转义为 `&lt;`，防止浏览器吞字
@@ -816,7 +816,7 @@
           displayMode: !!displayMode,
           throwOnError: false,
           strict: false,
-        });
+        }).replace(/\r?\n/g, " ");
       } catch {
         // fall through to built-in renderer
       }
@@ -1653,10 +1653,10 @@
       };
     });
 
-    // 绑定「知识库对应考点」一键跳转
+    // 绑定「知识库对应考点」一键跳转（同时兼容 docId 与 doc 字段）
     const kbJumpBtn = document.getElementById("btnJumpKbAnchor");
     if (kbJumpBtn && q.kbAnchor) {
-      kbJumpBtn.onclick = () => jumpToKnowledgeAnchor(q.kbAnchor.doc, q.kbAnchor.heading);
+      kbJumpBtn.onclick = () => jumpToKnowledgeAnchor(q.kbAnchor.docId || q.kbAnchor.doc, q.kbAnchor.heading);
     }
 
     // 绑定「练同类变式」
