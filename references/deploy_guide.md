@@ -16,6 +16,7 @@
    gh api repos/<owner>/<repo>/pages/builds/latest --jq '{commit, status}'
    ```
 5. 访问地址：`https://<owner>.github.io/<repo>/`。
+   > **无本地 `git` 客户端时的免 `git` 推送方案**：如果环境已连接 GitHub 插件（`gh` CLI）但本机未安装 `git.exe`，可直接用 `gh repo create <owner>/<repo> --public --add-readme` 建库，再将每个文件 Base64 写入临时 JSON 并调用 `gh api -X PUT repos/<owner>/<repo>/contents/<relPath> --input payload.json` 上传全部文件（避免大文件触发 Windows 命令行长度限制），最后调用 `gh api -X POST repos/<owner>/<repo>/pages` 开启 Pages。
 6. 生成终端二维码与高清 PNG：
    ```bash
    python3 scripts/generate_qr.py "https://<owner>.github.io/<repo>/" --png web_app_qrcode.png
